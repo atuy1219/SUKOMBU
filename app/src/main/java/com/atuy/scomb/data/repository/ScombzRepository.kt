@@ -268,7 +268,9 @@ class ScombzRepository @Inject constructor(
     }
 
     suspend fun getBulletinImage(identifier: String): ByteArray = executeWithAuthHandling {
-        val body = validateResponse(apiService.getBulletinImage(identifier))
+        val safeIdentifier = BulletinParser.sanitizeImageIdentifier(identifier)
+            ?: throw IllegalArgumentException("Invalid bulletin image identifier")
+        val body = validateResponse(apiService.getBulletinImage(safeIdentifier))
             ?: throw IOException("Empty bulletin image")
         withContext(Dispatchers.IO) {
             body.use {

@@ -5,6 +5,7 @@ package com.atuy.scomb.ui.features
 import android.graphics.Bitmap
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,8 +39,6 @@ import kotlinx.coroutines.CancellationException
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BulletinScreen(onNavigateBack: () -> Unit, viewModel: BulletinViewModel = hiltViewModel()) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    var openedId by remember { mutableStateOf<String?>(null) }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(R.string.screen_bulletin)) },
@@ -53,40 +52,55 @@ fun BulletinScreen(onNavigateBack: () -> Unit, viewModel: BulletinViewModel = hi
             }
         )
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = viewModel::setQuery,
-                label = { Text(stringResource(R.string.search)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            )
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BulletinFilter.entries.forEach { filter ->
-                    FilterChip(selected = state.filter == filter, onClick = { viewModel.setFilter(filter) }, label = {
-                        Text(when (filter) {
-                            BulletinFilter.ALL -> "すべて"
-                            BulletinFilter.NEW -> "新着"
-                            BulletinFilter.LIKED -> "お気に入り"
-                        })
+        BulletinContent(
+            viewModel = viewModel,
+            modifier = Modifier.fillMaxSize().padding(padding)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BulletinContent(
+    viewModel: BulletinViewModel = hiltViewModel(),
+    modifier: Modifier = Modifier
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var openedId by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = state.query,
+            onValueChange = viewModel::setQuery,
+            label = { Text(stringResource(R.string.search)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+        )
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BulletinFilter.entries.forEach { filter ->
+                FilterChip(selected = state.filter == filter, onClick = { viewModel.setFilter(filter) }, label = {
+                    Text(when (filter) {
+                        BulletinFilter.ALL -> "すべて"
+                        BulletinFilter.NEW -> "新着"
+                        BulletinFilter.LIKED -> "お気に入り"
                     })
-                }
+                })
             }
-            when {
-                state.isLoading && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
-                }
-                state.error != null && state.items.isEmpty() -> ErrorState(state.error.orEmpty(), viewModel::refresh)
-                else -> PullToRefreshBox(isRefreshing = state.isLoading, onRefresh = viewModel::refresh, modifier = Modifier.weight(1f)) {
-                    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
-                        if (state.visibleItems.isEmpty()) item { Text("掲示物がありません") }
-                        items(state.visibleItems, key = { it.bulletin.id }) { item ->
-                            BulletinCard(item, viewModel, onOpen = {
-                                openedId = item.bulletin.id
-                                viewModel.markRead(item.bulletin.id)
-                            })
-                        }
+        }
+        when {
+            state.isLoading && state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator()
+            }
+            state.error != null && state.items.isEmpty() -> ErrorState(state.error.orEmpty(), viewModel::refresh)
+            else -> PullToRefreshBox(isRefreshing = state.isLoading, onRefresh = viewModel::refresh, modifier = Modifier.weight(1f)) {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
+                    if (state.visibleItems.isEmpty()) item { Text("掲示物がありません") }
+                    items(state.visibleItems, key = { it.bulletin.id }) { item ->
+                        BulletinCard(item, viewModel, onOpen = {
+                            openedId = item.bulletin.id
+                            viewModel.markRead(item.bulletin.id)
+                        })
                     }
                 }
             }
@@ -100,14 +114,38 @@ fun BulletinScreen(onNavigateBack: () -> Unit, viewModel: BulletinViewModel = hi
 @Composable
 private fun BulletinCard(item: BulletinItem, viewModel: BulletinViewModel, onOpen: () -> Unit) {
     val value = item.bulletin
+    val cardImage = value.bannerImageIdentifier ?: value.bodyImageIdentifier ?: value.imageIdentifier
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BulletinPoster(value.imageIdentifier, viewModel, Modifier.fillMaxWidth().heightIn(max = 180.dp))
+            BulletinPoster(cardImage, viewModel, Modifier.fillMaxWidth().heightIn(max = 180.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!item.state.isRead) Text("新着", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!item.state.isRead) {
+                            Text("新着", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        value.category?.let { category ->
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.secondaryContainer,
+                                        MaterialTheme.shapes.extraSmall
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = category,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
                     Text(value.title.ifBlank { "掲示物" }, style = MaterialTheme.typography.titleMedium)
-                    value.date?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    value.date?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     value.description?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 LikeButton(item, viewModel)
@@ -130,13 +168,17 @@ private fun LikeButton(item: BulletinItem, viewModel: BulletinViewModel) {
 private fun BulletinDetail(item: BulletinItem, viewModel: BulletinViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val value = item.bulletin
+    val detailImage = value.bodyImageIdentifier ?: value.bannerImageIdentifier ?: value.imageIdentifier
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(value.title.ifBlank { "掲示物" }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BulletinPoster(value.imageIdentifier, viewModel, Modifier.fillMaxWidth().heightIn(max = 480.dp))
-                value.date?.let { Text(it) }
+                BulletinPoster(detailImage, viewModel, Modifier.fillMaxWidth().heightIn(max = 480.dp))
+                value.category?.let {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                value.date?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 value.description?.let { Text(it) }
                 value.links.forEach { link ->
                     TextButton(onClick = {

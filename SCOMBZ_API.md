@@ -38,8 +38,8 @@ SUKOMBUではHTTP 401をセッション失効として扱い、保存済み認�
 | GET | `/home/{yearMonth}` | 定義済み | ホーム情報取得 | `HomeAPI.fetchHomeInfo` → `API.get` |
 | GET | `/task/{yearMonth}` | 実装済み | 課題・テスト・アンケート取得 | `TaskAPI.fetchAllTasks` → `API.get` |
 | GET | `/news` | 実装済み | お知らせ取得 | `NewsAPI.fetchAllNews` → `API.get` |
-| GET | `/bulletin_list` | 実装（互換性未検証） | 掲示物一覧 | 4.0.1: `smobApiBulletinListGetWithHttpInfo` |
-| GET | `/bulletin_img/{image_identifier}` | 実装（互換性未検証） | 掲示物画像 | 4.0.1: `smobApiBulletinImgImageIdentifierGetWithHttpInfo` |
+| GET | `/bulletin_list` | 実装済み | 掲示物一覧 | 4.0.1: `smobApiBulletinListGetWithHttpInfo` |
+| GET | `/bulletin_img/{image_identifier}` | 実装済み | 掲示物画像 | 4.0.1: `smobApiBulletinImgImageIdentifierGetWithHttpInfo` |
 | POST | `/attend` | 未実装 | 出席登録 | `AttendApi.postAttend` → `API.post` |
 | GET | `/attend/{classId}` | 未実装 | 授業の出席履歴取得 | `AttendHistoryApi.getAttendHistory` → `API.get` |
 
@@ -388,11 +388,51 @@ SUKOMBUの既読・未読切替はローカルRoomデータベース上で行い
 
 上表は公式アプリがJSONから読むキーの記録です。SUKOMBUの現行モデルは添付キーを使用していません。`otkey`もSUKOMBUモデルの項目で、3.8.0の`NewsItemModel.fromJson`では読み取りを確認していません。
 
-## 掲示板（4.0.1）
+## GET `/bulletin_list`
 
-4.0.1の生成クライアントには、一覧取得と画像取得のGETメソッドが含まれます。詳細は[4.0.1調査記録](docs/SCOMBAPP_4_0_1.md)を参照してください。
+掲示物一覧を取得します（ScombApp 4.0.1で追加）。詳細は[4.0.1調査記録](docs/SCOMBAPP_4_0_1.md)も参照してください。
 
-SUKOMBUでは一覧・画像表示、検索、新着・お気に入りのローカル管理を実装しています。実際のサーバーレスポンスの構造・データ型・必須項目は未確認のため、掲示物のJSON変換は互換性を検証する必要があります。不明な構造を空の一覧とみなさずエラーとします。
+### Response
+
+```json
+[
+  {
+    "bi_idx": 100,
+    "bi_group": "Base64 encoded group",
+    "bi_title": "Base64 encoded title",
+    "bi_desc": "Base64 encoded description",
+    "bi_category": "Base64 encoded category",
+    "bi_url": "Base64 encoded url",
+    "bi_start_date": "2026-11-20 00:00:00",
+    "bi_end_date": "2026-12-20 00:00:00",
+    "bi_banner_image_id": "<hash>/banner.png",
+    "bi_body_image_url": "<hash>/body.png"
+  }
+]
+```
+
+| Field | Type | Nullable | Description |
+| --- | --- | --- | --- |
+| `bi_idx` | integer | no | 掲示物ID |
+| `bi_group` | string | yes | 掲示グループ識別子。パディングなしBase64（UTF-8） |
+| `bi_title` | string | yes | タイトル。パディングなしBase64（UTF-8） |
+| `bi_desc` | string | yes | 本文・概要。パディングなしBase64（UTF-8） |
+| `bi_category` | string | yes | カテゴリ名（例: 図書館）。パディングなしBase64（UTF-8） |
+| `bi_url` | string | yes | 関連リンクURL。パディングなしBase64（UTF-8） |
+| `bi_start_date` | string | yes | 掲載開始日時（`yyyy-MM-dd HH:mm:ss`） |
+| `bi_end_date` | string | yes | 掲載終了日時（`yyyy-MM-dd HH:mm:ss`） |
+| `bi_banner_image_id` | string | yes | 一覧バナー画像の識別子（`<32桁hex>/banner.png` 形式） |
+| `bi_body_image_url` | string | yes | 詳細本文画像の識別子（`<32桁hex>/body.png` 形式） |
+
+SUKOMBUではお知らせタブ内の「掲示板」タブとして一覧・画像表示、検索、新着・お気に入りのローカル管理を実装しています。不明なルート構造を空の一覧とみなさずエラーとし、画像識別子は `/` を含む相対パス（`.` / `..` や絶対パス・URLを除く）のみ許可します。
+
+## GET `/bulletin_img/{image_identifier}`
+
+掲示物に紐づく画像バイナリを取得します。`bi_banner_image_id`（バナー画像）および `bi_body_image_url`（本文画像）のどちらもこのエンドポイントから取得できます。
+
+- **認証**: `Authorization: Bearer <token>`
+- **パスパラメータ**: `{image_identifier}` には `<hash>/banner.png` / `<hash>/body.png` を指定します。サーバーは `/` そのまま・`%2F` エンコードのどちらでも同一の画像を返します。
+- **レスポンス**: `Content-Type: image/png`、`Transfer-Encoding: chunked`（`Content-Length` なし）のバイナリ。SUKOMBUでは `@Streaming` と 8 MiB のサイズ上限付きで読み込みます。
 
 ## POST `/attend`
 
@@ -540,6 +580,7 @@ SUKOMBUは次の値をBase64としてデコードし、失敗した場合は元�
 - お知らせの`title`
 - お知らせの`author`
 - 時間割の`note`
+- 掲示板の`bi_group`・`bi_title`・`bi_desc`・`bi_category`・`bi_url`（パディング省略の標準Base64）
 
 デコード後はUTF-8文字列として扱います。
 

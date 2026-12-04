@@ -30,48 +30,79 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.atuy.scomb.R
 import com.atuy.scomb.data.db.NewsItem
 import com.atuy.scomb.data.db.hasSourceName
+import com.atuy.scomb.ui.viewmodel.BulletinViewModel
 import com.atuy.scomb.ui.viewmodel.NewsUiState
 import com.atuy.scomb.ui.viewmodel.NewsViewModel
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+
+enum class NewsTab { NEWS, BULLETIN }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewsScreen(
-    viewModel: NewsViewModel = hiltViewModel()
+    viewModel: NewsViewModel = hiltViewModel(),
+    bulletinViewModel: BulletinViewModel = hiltViewModel(),
+    selectedTab: NewsTab = NewsTab.NEWS,
+    onSelectTab: (NewsTab) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     Column(modifier = Modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+            Tab(
+                selected = selectedTab == NewsTab.NEWS,
+                onClick = { onSelectTab(NewsTab.NEWS) },
+                text = { Text(stringResource(R.string.screen_news)) }
+            )
+            Tab(
+                selected = selectedTab == NewsTab.BULLETIN,
+                onClick = { onSelectTab(NewsTab.BULLETIN) },
+                text = { Text(stringResource(R.string.screen_bulletin)) }
+            )
+        }
+
+        if (selectedTab == NewsTab.BULLETIN) {
+            BulletinContent(
+                viewModel = bulletinViewModel,
+                modifier = Modifier.weight(1f)
+            )
+            return
+        }
+
         when (val state = uiState) {
             is NewsUiState.Loading -> {
                 Box(
@@ -176,13 +207,15 @@ private fun NewsSelectionBar(
                 style = MaterialTheme.typography.labelLarge
             )
             TextButton(
-                shapes = ButtonDefaults.shapes(),                onClick = onToggleSelectAll,
+                shapes = ButtonDefaults.shapes(),
+                onClick = onToggleSelectAll,
                 enabled = state.filteredNews.isNotEmpty()
             ) {
                 Text(if (allVisibleSelected) "全て解除" else "全て選択")
             }
             TextButton(
-                shapes = ButtonDefaults.shapes(),                onClick = onToggleReadState,
+                shapes = ButtonDefaults.shapes(),
+                onClick = onToggleReadState,
                 enabled = state.selectedNewsIds.isNotEmpty()
             ) {
                 Text(if (state.selectedNewsAreAllRead) "未読" else "既読")

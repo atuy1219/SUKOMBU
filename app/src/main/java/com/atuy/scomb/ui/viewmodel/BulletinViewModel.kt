@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.atuy.scomb.data.db.BulletinState
+import com.atuy.scomb.data.manager.AuthManager
 import com.atuy.scomb.data.repository.BulletinItem
 import com.atuy.scomb.data.repository.ScombzRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,13 +34,20 @@ data class BulletinUiState(
             BulletinFilter.NEW -> !item.state.isRead
             BulletinFilter.LIKED -> item.state.isLiked
         }
-        matchesFilter && (query.isBlank() || item.bulletin.title.contains(query, ignoreCase = true) ||
-            item.bulletin.description.orEmpty().contains(query, ignoreCase = true))
+        matchesFilter && (
+            query.isBlank() ||
+                item.bulletin.title.contains(query, ignoreCase = true) ||
+                item.bulletin.description.orEmpty().contains(query, ignoreCase = true) ||
+                item.bulletin.category.orEmpty().contains(query, ignoreCase = true)
+            )
     }
 }
 
 @HiltViewModel
-class BulletinViewModel @Inject constructor(private val repository: ScombzRepository) : ViewModel() {
+class BulletinViewModel @Inject constructor(
+    private val authManager: AuthManager,
+    private val repository: ScombzRepository
+) : ViewModel() {
     private val _state = MutableStateFlow(BulletinUiState())
     val state = _state.asStateFlow()
 
@@ -48,7 +56,16 @@ class BulletinViewModel @Inject constructor(private val repository: ScombzReposi
     }
     private var refreshJob: kotlinx.coroutines.Job? = null
 
-    init { refresh() }
+    init {
+        viewModelScope.launch {
+            authManager.authTokenFlow.collect { token ->
+                refreshJob?.cancel()
+                images.evictAll()
+                _state.value = BulletinUiState(isLoading = token != null)
+                if (token != null) refresh()
+            }
+        }
+    }
 
     fun refresh() {
         if (refreshJob?.isActive == true) return
