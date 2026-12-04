@@ -25,7 +25,8 @@ data class ClassCell(
     val numberOfCredit: Int?,
     val otkey: String?,
     val userNote: String? = null,
-    val customLinksJson: String? = null
+    val customLinksJson: String? = null,
+    val customizedNumberOfCredit: Int? = null
 )
 
 @JsonClass(generateAdapter = true)

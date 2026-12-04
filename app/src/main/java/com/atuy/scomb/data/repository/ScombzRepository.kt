@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.atuy.scomb.R
 import com.atuy.scomb.data.db.ClassCell
+import com.atuy.scomb.data.db.BulletinState
+import com.atuy.scomb.data.db.BulletinStateDao
 import com.atuy.scomb.data.db.ClassCellDao
 import com.atuy.scomb.data.db.NewsItem
 import com.atuy.scomb.data.db.NewsItemDao
@@ -11,6 +13,8 @@ import com.atuy.scomb.data.db.Task
 import com.atuy.scomb.data.db.TaskDao
 import com.atuy.scomb.data.manager.AuthManager
 import com.atuy.scomb.data.network.ApiUpdateClassRequest
+import com.atuy.scomb.data.network.Bulletin
+import com.atuy.scomb.data.network.BulletinParser
 import com.atuy.scomb.data.network.LoginRequest
 import com.atuy.scomb.data.network.ScombzApiService
 import com.atuy.scomb.util.ClientException
@@ -19,6 +23,8 @@ import com.atuy.scomb.util.ServerException
 import com.atuy.scomb.util.SessionExpiredException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
@@ -26,6 +32,8 @@ import javax.inject.Singleton
 import retrofit2.Response
 import java.io.IOException
 import javax.inject.Inject
+
+data class BulletinItem(val bulletin: Bulletin, val state: BulletinState)
 
 @Singleton
 class ScombzRepository @Inject constructor(
@@ -35,6 +43,7 @@ class ScombzRepository @Inject constructor(
     private val taskDao: TaskDao,
     private val classCellDao: ClassCellDao,
     private val newsItemDao: NewsItemDao,
+    private val bulletinStateDao: BulletinStateDao,
     private val apiService: ScombzApiService,
     private val authManager: AuthManager,
     @ApplicationContext private val context: Context
@@ -200,7 +209,7 @@ class ScombzRepository @Inject constructor(
                 classId = classCell.classId,
                 note = note,
                 customColor = colorString,
-                customizedNumberOfCredit = 0
+                customizedNumberOfCredit = classCell.customizedNumberOfCredit
             )
             val result = validateResponse(apiService.updateClass(yearMonth, listOf(request)))
             if (result?.status != "OK") {
@@ -235,6 +244,40 @@ class ScombzRepository @Inject constructor(
         if (newsItems.isEmpty()) return
         executeWithAuthHandling {
             newsItemDao.setUnread(newsItems.map { it.newsId }, unread)
+        }
+    }
+
+    suspend fun getBulletins(): List<BulletinItem> = executeWithAuthHandling {
+        val response = validateResponse(apiService.getBulletins())
+            ?: throw IOException("Empty bulletin response")
+        val states = bulletinStateDao.getAll().associateBy { it.bulletinId }
+        BulletinParser.parse(response).map { bulletin ->
+            BulletinItem(bulletin, states[bulletin.id] ?: BulletinState(bulletin.id))
+        }
+    }
+
+    suspend fun markBulletinRead(id: String): BulletinState = executeWithAuthHandling {
+        val state = (bulletinStateDao.get(id) ?: BulletinState(id)).copy(isRead = true)
+        bulletinStateDao.put(state)
+        state
+    }
+
+    suspend fun toggleBulletinLike(id: String): BulletinState = executeWithAuthHandling {
+        val previous = bulletinStateDao.get(id) ?: BulletinState(id)
+        previous.copy(isLiked = !previous.isLiked).also { bulletinStateDao.put(it) }
+    }
+
+    suspend fun getBulletinImage(identifier: String): ByteArray = executeWithAuthHandling {
+        val body = validateResponse(apiService.getBulletinImage(identifier))
+            ?: throw IOException("Empty bulletin image")
+        withContext(Dispatchers.IO) {
+            body.use {
+                val limit = 8 * 1024 * 1024
+                if (it.contentLength() > limit) throw IOException("Bulletin image is too large")
+                it.byteStream().readNBytes(limit + 1).also { bytes ->
+                    if (bytes.size > limit) throw IOException("Bulletin image is too large")
+                }
+            }
         }
     }
 
@@ -277,7 +320,20 @@ class ScombzRepository @Inject constructor(
     }
 
     suspend fun logout() = sessionMutex.withLock {
-        clearSession()
+        unregisterBeforeLogout(
+            registeredToken = {
+                // Only a token previously registered by this installation/account.
+                if (authManager.authTokenFlow.first() == null) null else authManager.registeredFcmTokenFlow.first()
+            },
+            unregister = { token ->
+                val response = apiService.unregisterFcm(mapOf("fcm_token" to token))
+                response.body()?.close()
+                response.errorBody()?.close()
+                response.isSuccessful
+            },
+            clearSession = { clearSession() },
+            onFailure = { Log.w("ScombzRepository", "FCM unregistration unavailable during logout") }
+        )
     }
 
     private fun resetCacheState() {
@@ -324,6 +380,7 @@ class ScombzRepository @Inject constructor(
             if (result?.status != "OK") {
                 throw IOException("Failed to register FCM token")
             } else {
+                authManager.saveRegisteredFcmToken(token)
                 Log.d("ScombzRepository", "FCM token registered successfully")
             }
         }

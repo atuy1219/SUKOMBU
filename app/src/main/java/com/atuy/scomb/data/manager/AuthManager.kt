@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.nio.ByteBuffer
 import java.security.KeyStore
@@ -38,6 +39,7 @@ class AuthManager @Inject constructor(@ApplicationContext private val context: C
 
     private val authTokenKey = stringPreferencesKey(KEY_AUTH_TOKEN)
     private val usernameKey = stringPreferencesKey(KEY_USERNAME)
+    private val registeredFcmTokenKey = stringPreferencesKey("registered_fcm_token")
 
     @Synchronized
     private fun getOrCreateSecretKey(alias: String): SecretKey {
@@ -95,6 +97,7 @@ class AuthManager @Inject constructor(@ApplicationContext private val context: C
         val encryptedToken = encrypt(token)
         val encryptedUsername = encrypt(username)
         dataStore.edit { prefs ->
+            if (prefs[usernameKey]?.let(::decrypt) != username) prefs.remove(registeredFcmTokenKey)
             prefs[authTokenKey] = encryptedToken
             prefs[usernameKey] = encryptedUsername
         }
@@ -102,11 +105,20 @@ class AuthManager @Inject constructor(@ApplicationContext private val context: C
 
     val authTokenFlow: Flow<String?> = dataStore.data.map { prefs ->
         prefs[authTokenKey]?.let { decrypt(it) }
+    }.distinctUntilChanged()
+
+    val registeredFcmTokenFlow: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[registeredFcmTokenKey]?.let(::decrypt)
+    }.distinctUntilChanged()
+
+    suspend fun saveRegisteredFcmToken(token: String) {
+        val encrypted = encrypt(token)
+        dataStore.edit { it[registeredFcmTokenKey] = encrypted }
     }
 
     val usernameFlow: Flow<String?> = dataStore.data.map { prefs ->
         prefs[usernameKey]?.let { decrypt(it) }
-    }
+    }.distinctUntilChanged()
 
     suspend fun invalidateAuthToken() {
         dataStore.edit { it.remove(authTokenKey) }
@@ -116,6 +128,7 @@ class AuthManager @Inject constructor(@ApplicationContext private val context: C
         dataStore.edit { prefs ->
             prefs.remove(authTokenKey)
             prefs.remove(usernameKey)
+            prefs.remove(registeredFcmTokenKey)
         }
     }
 }

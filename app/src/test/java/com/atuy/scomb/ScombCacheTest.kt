@@ -98,9 +98,25 @@ class ScombCacheTest {
         db.taskDao().insertOrUpdateTask(task("manual", true))
         db.classCellDao().insertClassCell(cell())
         db.newsItemDao().insertOrUpdateNewsItem(news(true))
+        db.bulletinStateDao().put(BulletinState("bulletin", isRead = true, isLiked = true))
         cache.clear()
         assertTrue(db.taskDao().getAllTasks().isEmpty())
         assertTrue(db.classCellDao().getAllClasses().isEmpty())
         assertTrue(db.newsItemDao().getAllNews().isEmpty())
+        assertTrue(db.bulletinStateDao().getAll().isEmpty())
+    }
+
+    @Test fun timetableRefreshRetainsServerCustomizedCredit() = runBlocking {
+        val result = cache.replaceTimetable("2026-1", listOf(cell().copy(customizedNumberOfCredit = 3)))
+        assertEquals(3, result.single().customizedNumberOfCredit)
+        db.classCellDao().updateDetails("class", "2026-1", "new note", 123)
+        assertEquals(3, db.classCellDao().getCells("2026-1").single().customizedNumberOfCredit)
+    }
+
+    @Test fun bulletinStateCanBeUpdatedWithoutResettingOtherFlags() = runBlocking {
+        val dao = db.bulletinStateDao()
+        dao.put(BulletinState("b", isLiked = true))
+        dao.put(dao.get("b")!!.copy(isRead = true))
+        assertEquals(BulletinState("b", isRead = true, isLiked = true), dao.get("b"))
     }
 }

@@ -1,6 +1,6 @@
 # ScombZ Mobile API仕様
 
-この文書は、ScombZ Mobile APIの非公式リファレンスです。SUKOMBUで未使用の通信も含め、公式AndroidアプリScombApp 3.8.0（versionCode 93）の静的解析で確認した内容を記録します。解析対象・再確認の手順・関連Web通信・モデル一覧は[調査記録](docs/SCOMBAPP_3_8_0.md)を参照してください。
+この文書は、ScombZ Mobile APIの非公式リファレンスです。公式AndroidアプリScombApp 3.8.0（versionCode 93）の詳細調査に、4.0.1（versionCode 102）のエンドポイント・生成クライアントの確認結果を追記しています。[3.8.0調査記録](docs/SCOMBAPP_3_8_0.md) / [4.0.1調査記録](docs/SCOMBAPP_4_0_1.md)。
 
 大学が正式に公開・サポートするAPI仕様ではありません。アプリ内で確認できるAPIとサーバー側の全APIは同一ではなく、サーバーの必須条件・権限・現在の動作は未検証です。JSON例は説明用であり、実際の利用者のレスポンスではありません。サーバー側の変更により、予告なく利用できなくなる可能性があります。
 
@@ -29,7 +29,7 @@ SUKOMBUではHTTP 401をセッション失効として扱い、保存済み認�
 | --- | --- | --- | --- | --- |
 | POST | `/login` | 実装済み | ログインとBearerトークン取得 | `LoginAPI.login` → `API.post` |
 | POST | `/reg_fcm` | 実装済み | FCMトークン登録 | `RegFcmApi.registerFCM` → `API.post` |
-| POST | `/unreg_fcm` | 未実装 | FCMトークン登録解除 | ログアウト処理 → 共通化された`registerFCM` → `API.post` |
+| POST | `/unreg_fcm` | 実装済み | FCMトークン登録解除 | ログアウト処理 → 共通化された`registerFCM` → `API.post` |
 | GET | `/sessionid` | 未実装 | 保存されたWebセッションID取得 | `SetSessionIdAPI.getCurrentSessionId` → `API.get` |
 | POST | `/sessionid` | 定義済み | ScombZセッションID送信 | `SetSessionIdAPI.setSessionId` → `API.post` |
 | GET | `/otkey` | 実装済み | Web画面用OTKEY取得 | `OTKeyAPI.getOTKey` → `API.get` |
@@ -38,12 +38,14 @@ SUKOMBUではHTTP 401をセッション失効として扱い、保存済み認�
 | GET | `/home/{yearMonth}` | 定義済み | ホーム情報取得 | `HomeAPI.fetchHomeInfo` → `API.get` |
 | GET | `/task/{yearMonth}` | 実装済み | 課題・テスト・アンケート取得 | `TaskAPI.fetchAllTasks` → `API.get` |
 | GET | `/news` | 実装済み | お知らせ取得 | `NewsAPI.fetchAllNews` → `API.get` |
+| GET | `/bulletin_list` | 実装（互換性未検証） | 掲示物一覧 | 4.0.1: `smobApiBulletinListGetWithHttpInfo` |
+| GET | `/bulletin_img/{image_identifier}` | 実装（互換性未検証） | 掲示物画像 | 4.0.1: `smobApiBulletinImgImageIdentifierGetWithHttpInfo` |
 | POST | `/attend` | 未実装 | 出席登録 | `AttendApi.postAttend` → `API.post` |
 | GET | `/attend/{classId}` | 未実装 | 授業の出席履歴取得 | `AttendHistoryApi.getAttendHistory` → `API.get` |
 
 `yearMonth`は年度と学期を表す6桁の値です。SUKOMBUでは前期を`YYYY01`、後期を`YYYY02`として扱います。
 
-Mobile APIは13操作を通信処理で確認しました。教室推定APIの2操作は別ホストを使用します。
+3.8.0ではMobile APIの13操作を通信処理で確認しました。4.0.1では新たに掲示板の2操作を定数・生成メソッド名から確認しました。教室推定APIは別ホストを使用します。
 
 レスポンス表のnull許容性はクライアントモデル・処理の許容範囲であり、サーバー契約ではありません。公式アプリで確認した追加キーとSUKOMBUのモデルを区別して記載します。
 
@@ -130,6 +132,8 @@ https://smob.sic.shibaura-it.ac.jp/smob/api/unreg_fcm
 ```
 
 登録と同じJSONキーを使用することを、ログアウト画面の呼び出し元まで追って確認しました。公式アプリはレスポンスを専用モデルへ変換しないため、成功時の全キーは未確定です。解除後にFirebase側の`deleteToken`も呼びます。
+
+SUKOMBUは登録成功時の端末FCMトークンを暗号化して保存し、ログアウト時に認証情報を消去する前に、そのトークンのみ解除を試みます。オフラインやエラー時にもローカルのログアウトは完了します。Firebaseプロジェクト設定には変更を加えていません。
 
 `UnregFcmApi`の復元クラスだけを見るとメソッドが空に見えますが、このビルドには`dedup_instructions`によるコード共有があります。空のクラス出力だけで「通信処理がない」と判断しないでください。[調査記録](docs/SCOMBAPP_3_8_0.md)に呼び出し命令の位置を記載しています。
 
@@ -230,6 +234,8 @@ ScombZ WebセッションのIDをAPIへ送信します。現行SUKOMBUではRetr
 
 一部の追加項目は、すべてのレスポンスで返るとは限りません。
 
+SUKOMBUは`customizedNumberOfCredit`を通常の単位数と分けて保存します。メモ・色の変更では取得済みの値をそのまま送信し、未取得時はフィールドを省略します（サーバーの省略許容性は未検証）。0への強制リセットは行いません。
+
 `otkey`はSUKOMBUのモデルにある項目です。3.8.0の`ClassCell.fromJson`では読み取りを確認していません。
 
 ## POST `/timetable/{yearMonth}`
@@ -240,7 +246,7 @@ ScombZ WebセッションのIDをAPIへ送信します。現行SUKOMBUではRetr
 [
   {
     "classId": "123456",
-    "customizedNumberOfCredit": 0,
+  "customizedNumberOfCredit": 2,
     "note": "memo",
     "customColor": "4294967295"
   }
@@ -380,7 +386,13 @@ SUKOMBUの既読・未読切替はローカルRoomデータベース上で行い
 
 `archived`と`starred`はローカル状態として扱われる可能性があります。
 
-SUKOMBUの現行モデルは添付キーを`objectName1`～`objectName3`、`fileName1`～`fileName3`と定義しています。上表は公式アプリがJSONから読むキーの記録であり、モデルの互換性修正はこの資料更新に含めません。`otkey`もSUKOMBUモデルの項目で、公式アプリの`NewsItemModel.fromJson`では読み取りを確認していません。
+上表は公式アプリがJSONから読むキーの記録です。SUKOMBUの現行モデルは添付キーを使用していません。`otkey`もSUKOMBUモデルの項目で、3.8.0の`NewsItemModel.fromJson`では読み取りを確認していません。
+
+## 掲示板（4.0.1）
+
+4.0.1の生成クライアントには、一覧取得と画像取得のGETメソッドが含まれます。詳細は[4.0.1調査記録](docs/SCOMBAPP_4_0_1.md)を参照してください。
+
+SUKOMBUでは一覧・画像表示、検索、新着・お気に入りのローカル管理を実装しています。実際のサーバーレスポンスの構造・データ型・必須項目は未確認のため、掲示物のJSON変換は互換性を検証する必要があります。不明な構造を空の一覧とみなさずエラーとします。
 
 ## POST `/attend`
 

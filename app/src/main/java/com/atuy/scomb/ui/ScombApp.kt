@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,6 +78,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.atuy.scomb.R
 import com.atuy.scomb.ui.features.ClassDetailScreen
+import com.atuy.scomb.ui.features.BulletinScreen
 import com.atuy.scomb.ui.features.HomeScreen
 import com.atuy.scomb.ui.features.LoginScreen
 import com.atuy.scomb.ui.features.NewsScreen
@@ -233,7 +235,7 @@ fun ScombApp(
         if (authState is AuthState.Authenticated && homeEntry != null && currentRoute != Screen.Login.route) {
             Scaffold(
                 modifier = Modifier.semantics {
-                    if (currentRoute == Screen.ClassDetail.route) hideFromAccessibility()
+                    if (currentRoute == Screen.ClassDetail.route || currentRoute == Screen.Bulletin.route) hideFromAccessibility()
                 },
                 containerColor = MaterialTheme.colorScheme.surface,
                 topBar = {
@@ -241,7 +243,8 @@ fun ScombApp(
                         currentRoute = mainScreens[pagerState.currentPage].route,
                         timetableViewModel = timetableViewModel,
                         newsViewModel = newsViewModel,
-                        taskListViewModel = taskListViewModel
+                        taskListViewModel = taskListViewModel,
+                        onOpenBulletin = { navController.navigate(Screen.Bulletin.route) { launchSingleTop = true } }
                     )
                 },
                 bottomBar = {
@@ -332,6 +335,13 @@ fun ScombApp(
                     }
                 }
                 mainScreens.forEach { screen -> composable(screen.route) {} }
+                composable(Screen.Bulletin.route) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                        AdaptiveRouteContainer(isTablet, 1000.dp) {
+                            BulletinScreen(onNavigateBack = { navController.popBackStack() })
+                        }
+                    }
+                }
                 composable(
                     route = Screen.ClassDetail.route,
                     arguments = listOf(
@@ -405,7 +415,8 @@ fun AppTopBar(
     currentRoute: String?,
     timetableViewModel: TimetableViewModel,
     newsViewModel: NewsViewModel,
-    taskListViewModel: TaskListViewModel
+    taskListViewModel: TaskListViewModel,
+    onOpenBulletin: () -> Unit
 ) {
     val topBarEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     AnimatedContent(
@@ -421,7 +432,7 @@ fun AppTopBar(
             }
 
             Screen.News.route -> {
-                NewsTopBar(viewModel = newsViewModel)
+                NewsTopBar(viewModel = newsViewModel, onOpenBulletin = onOpenBulletin)
             }
 
             Screen.Tasks.route -> {
@@ -452,10 +463,13 @@ fun AppTopBar(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewsTopBar(viewModel: NewsViewModel) {
+fun NewsTopBar(viewModel: NewsViewModel, onOpenBulletin: () -> Unit) {
     TopAppBar(
         title = { Text(stringResource(R.string.screen_news)) },
         actions = {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onOpenBulletin) {
+                Icon(Icons.Default.Article, contentDescription = stringResource(R.string.screen_bulletin))
+            }
             IconButton(shapes = IconButtonDefaults.shapes(), onClick = { viewModel.toggleSearchActive() }) {
                 Icon(
                     imageVector = Icons.Default.Search,
