@@ -25,7 +25,7 @@ SUKOMBUではHTTP 401をセッション失効として扱い、保存済み認�
 
 ## エンドポイント一覧
 
-| Method | Path | SUKOMBU | 用途 | 3.8.0での根拠 |
+| Method | Path | SUKOMBU | 用途 | 確認根拠 |
 | --- | --- | --- | --- | --- |
 | POST | `/login` | 実装済み | ログインとBearerトークン取得 | `LoginAPI.login` → `API.post` |
 | POST | `/reg_fcm` | 実装済み | FCMトークン登録 | `RegFcmApi.registerFCM` → `API.post` |
