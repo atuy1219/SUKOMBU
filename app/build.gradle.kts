@@ -17,7 +17,11 @@ val buildVersionName = providers.environmentVariable("SUKOMBU_VERSION_NAME")
 
 android {
     namespace = "com.atuy.scomb"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     signingConfigs {
         create("release") {

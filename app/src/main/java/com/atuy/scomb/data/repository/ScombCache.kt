@@ -44,5 +44,6 @@ class ScombCache @Inject constructor(private val database: AppDatabase) {
         database.taskDao().clearAll()
         database.classCellDao().clearAll()
         database.newsItemDao().clearAll()
+        database.bulletinStateDao().clear()
     }
 }
