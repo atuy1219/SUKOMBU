@@ -45,6 +45,10 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideBulletinStateDao(db: AppDatabase) = db.bulletinStateDao()
+
+    @Provides
+    @Singleton
     fun provideMoshi(): Moshi {
         return Moshi.Builder()
             .build()

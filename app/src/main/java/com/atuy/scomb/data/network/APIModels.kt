@@ -69,7 +69,8 @@ data class ApiClassCell(
     val numberOfCredit: Int?,
     val note: String?,
     val customColor: String?,
-    val otkey: String?
+    val otkey: String?,
+    val customizedNumberOfCredit: Int? = null
 ) {
     fun toDbClassCell(
         year: Int,
@@ -114,7 +115,8 @@ data class ApiClassCell(
             numberOfCredit = numberOfCredit,
             otkey = otkey,
             userNote = existingUserNote,
-            customLinksJson = existingCustomLinks
+            customLinksJson = existingCustomLinks,
+            customizedNumberOfCredit = customizedNumberOfCredit
         )
     }
 }
@@ -122,7 +124,7 @@ data class ApiClassCell(
 @JsonClass(generateAdapter = true)
 data class ApiUpdateClassRequest(
     val classId: String,
-    val customizedNumberOfCredit: Int = 0,
+    val customizedNumberOfCredit: Int? = null,
     val note: String?,
     val customColor: String? = null
 )

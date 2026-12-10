@@ -6,6 +6,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Streaming
 
 interface ScombzApiService {
 
@@ -16,6 +17,9 @@ interface ScombzApiService {
     suspend fun registerFcm(
         @Body fcmToken: Map<String, String>
     ): Response<StatusResponse>
+
+    @POST("unreg_fcm")
+    suspend fun unregisterFcm(@Body fcmToken: Map<String, String>): Response<ResponseBody>
 
     @POST("sessionid")
     suspend fun sendSessionId(
@@ -49,4 +53,11 @@ interface ScombzApiService {
 
     @GET("news")
     suspend fun getNews(): Response<List<ApiNewsItem>>
+
+    @GET("bulletin_list")
+    suspend fun getBulletins(): Response<Any>
+
+    @Streaming
+    @GET("bulletin_img/{imageIdentifier}")
+    suspend fun getBulletinImage(@Path("imageIdentifier") imageIdentifier: String): Response<ResponseBody>
 }
